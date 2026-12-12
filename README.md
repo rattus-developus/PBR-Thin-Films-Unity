@@ -12,7 +12,7 @@
 
 - [**Part 2: Shader Integration**](#part-2-shader-integration): putting the math into Unity's URP Lit shader
 
-- [**Part 3: Extras & Closing Thoughts**](#part-3-extras--closing-thoughts): the bubble effect, limitations and references
+- [**Part 3: Extras & Closing Thoughts**](#part-3-extras--closing-thoughts): the bubble effect, porting to other Unity versions and engines, limitations and references
 
 
 <br>
@@ -29,7 +29,7 @@
   <img src="images/diesel-spill.jpg" alt="Diesel spill on a road" height="180">
   <img src="images/bismuth-crystal.jpg" alt="Bismuth crystal" height="180">
   <br>
-  <sub>Soap bubble (KarlGaff), diesel spill (John, CC BY-SA 2.5), bismuth crystal (Dschwen, CC BY 2.5). All via Wikimedia Commons.</sub>
+  <sub>Soap bubble (Karl Gaff, CC BY 4.0), diesel spill (John, CC BY-SA 2.5), bismuth crystal (Dschwen, CC BY 2.5). All via Wikimedia Commons.</sub>
 </p>
 
 ## Project Overview
@@ -162,11 +162,11 @@ I_R = 1 - I_T
 F(\mathbf{v},\mathbf{h}) = I_R
 ```
 
-The *k*-th wave to pass through the film has amplitude $`\beta\alpha^k`$ and phase $`k\varphi`$. Adding every wave together forms a geometric series, and its squared magnitude simplifies to $I_T$, the fraction of light transmitted into the object. The model assumes no light is absorbed, so the rest is reflected: $I_R$, which can be used to replace the Fresnel term in a BRDF.
+The *k*-th wave to pass through the film has amplitude $`\beta\alpha^k`andphase and phase andphase`k\varphi`.Addingeverywavetogetherformsageometricseries,anditssquaredmagnitudesimplifiesto. Adding every wave together forms a geometric series, and its squared magnitude simplifies to .Addingeverywavetogetherformsageometricseries,anditssquaredmagnitudesimplifiestoI_T,thefractionoflighttransmittedintotheobject.Themodelassumesnolightisabsorbed,sotherestisreflected:, the fraction of light transmitted into the object. The model assumes no light is absorbed, so the rest is reflected: ,thefractionoflighttransmittedintotheobject.Themodelassumesnolightisabsorbed,sotherestisreflected:I_R$, which can be used to replace the Fresnel term in a BRDF.
 
 The leading fraction is the **beam ratio**, an energy correction for light passing into the object (it changes speed and its beam changes width as it bends). It's only needed because the formula is written for transmitted light; for reflected light, it cancels out.
 
-The shader evaluates $I_R$ at three wavelengths, 630 nm (red), 530 nm (green) and 465 nm (blue), and averages the s and p results. Each result becomes the reflectance of one RGB channel, since a shader outputs color as red, green and blue rather than as a full spectrum. Sampling only one point per channel is cheap, but it ignores how reflectance changes between those points, which causes the color banding described under [Assumptions and limitations](#assumptions-and-limitations).
+The shader evaluates IRI_RIR​ at three wavelengths, 630 nm (red), 530 nm (green) and 465 nm (blue), and averages the s and p results. Each result becomes the reflectance of one RGB channel, since a shader outputs color as red, green and blue rather than as a full spectrum. Sampling only one point per channel is cheap, but it ignores how reflectance changes between those points, which causes the color banding described under [Assumptions and limitations](#assumptions-and-limitations).
 
 ### The Desmos graph
 
@@ -182,9 +182,9 @@ The x-axis is the wavelength of light in nanometers (λ) and the y-axis is the r
 **Graph Controls**
 
 To experiment with the graph, adjust the input variables listed below under the "Controls" tab.
-- $\theta_{0}$: incoming light angle in radians (0 = perpendicular to the surface, pi/2 = parallel to the surface)
-- $n_{0}$, $n_{1}$, $n_{2}$: the refractive indices of the involved materials (outer material, film material, inner material). $n_{0}$ is typically 1 (air), while typical values for $n_{1}$ and $n_{2}$ can range from 1.3 to 2.5
-- $d:$ the depth of the thin film in nanometers
+- θ0\theta_{0}θ0​: incoming light angle in radians (0 = perpendicular to the surface, pi/2 = parallel to the surface)
+- n0n_{0}n0​, n1n_{1}n1​, n2n_{2}n2​: the refractive indices of the involved materials (outer material, film material, inner material). n0n_{0}n0​ is typically 1 (air), while typical values for n1n_{1}n1​ and n2n_{2}n2​ can range from 1.3 to 2.5
+- d:d:d: the depth of the thin film in nanometers
 
 <br>
 
@@ -336,6 +336,32 @@ The bubble effect is the same thin-film shader in transparent mode, with the fil
 
 With the toggle on, `TFI_Math` calculates the film depth procedurally from value noise instead of sampling the usual `_FilmDepthMap` texture. The noise value ranges from 0-1, and the gradient is added to it (from 1 at the bottom to 0 at the top), so their sum ranges from 0-2. That sum is multiplied by the _FilmDepth parameter to get the film depth at any given point. Since the noise and gradient each average about 0.5, the _FilmDepth parameter represents roughly the average depth (with a maximum of twice that value) rather than a constant, uniform depth when the shader is in bubble depth mode.
 
+## Porting to other Unity versions and engines
+
+M2 is tied to URP 17.3, but M1 isn't tied to anything. `TFI_Fresnel(theta0, uv)` returns RGB reflectance for any surface, so any renderer with a Fresnel term can use it. Porting comes down to four steps:
+
+1. **Bring over the math.** Copy `TFI_Math.hlsl` (and `BubbleDepth.hlsl` if you want the bubble effect, or turn the Bubble Depth toggle off). Expose the properties it reads, meaning the refractive indices, `_FilmDepth` and `_FilmDepthMap`, as material parameters in your engine. For a GLSL-based engine, the translation is mostly mechanical: `float3` becomes `vec3`, `saturate(x)` becomes `clamp(x, 0.0, 1.0)`, and so on.
+2. **Find the Fresnel term.** In most PBR shaders this is a Schlick approximation that blends `F0` toward white, usually in a function named something like `F_Schlick`, `FresnelTerm` or `FresnelLerp`. Replace the whole Fresnel expression, not just its blend weight. URP's environment `lerp` (Part 2) showed why the weight alone isn't enough.
+3. **Feed it the right angle.** θ₀ depends on which lighting term you are in:
+
+   | Lighting term | θ₀ | Why |
+   |---|---|---|
+   | Direct specular, microfacet BRDF (Cook-Torrance, GGX) | `acos(saturate(dot(V, H)))` | The half vector `H` is the microfacet normal that reflects light toward the viewer |
+   | Environment / image-based specular | `acos(saturate(dot(N, V)))` | No single light direction exists, so the view angle to the surface normal is used |
+   | Simple non-microfacet models (perfect mirror, basic Phong) | `acos(saturate(dot(N, V)))` | The surface normal is the only normal available |
+
+4. **Get the UV there.** The film thickness map needs the surface UV wherever the Fresnel term is evaluated. Many engines don't pass UVs that deep into the lighting code, which is exactly what M2's "propagation" files fix. If you only need a constant thickness, pass any value and skip this step.
+
+```hlsl
+// Before: typical Schlick Fresnel in a microfacet BRDF
+float3 F = F0 + (1.0 - F0) * pow(1.0 - VoH, 5.0);
+
+// After: thin-film Fresnel
+float3 F = TFI_Fresnel(acos(saturate(VoH)), uv);
+```
+
+**Other Unity versions:** copy that version's `Lit.shader` include tree and make the same edits described in Part 2. The function names (`LightingPhysicallyBased`, `EnvironmentBRDFSpecular`, `GlobalIllumination`) have stayed fairly stable across URP versions, but the line numbers and signatures will differ. In the Built-in Render Pipeline, the equivalent spots are `FresnelTerm` and `FresnelLerp` in `UnityStandardBRDF.cginc`. HDRP already ships a built-in iridescence option based on the Belcour & Barla model (see References).
+
 ## Assumptions and limitations
 
 > **Only three wavelengths are sampled.** This is the limitation with the biggest visual impact. The color is an approximation, and the most noticeable artifact is colorful banding as film thickness increases.
@@ -362,7 +388,9 @@ With the toggle on, `TFI_Math` calculates the film depth procedurally from value
 - Bacterius, [Thin Film Interference for Computer Graphics](https://gamedev.net/tutorials/programming/graphics/thin-film-interference-for-computer-graphics-r2962), GameDev.net, 2013. The main source for this project's math and approach.
 - [Thin-film math in Desmos](https://www.desmos.com/calculator/5wcoebnlgz)
 - Unity Technologies, [URP source code](https://github.com/Unity-Technologies/Graphics/tree/6000.3/staging/Packages/com.unity.render-pipelines.universal) (`Lit.shader`, `Lighting.hlsl`, `BRDF.hlsl`, `GlobalIllumination.hlsl`), Unity 6000.3 / URP 17.3.0.
-- Belcour & Barla, [A Practical Extension to Microfacet Theory for the Modeling of Varying Iridescence](https://belcour.github.io/blog/research/publication/2017/05/01/brdf-thin-film.html), SIGGRAPH 2017. A more advanced model that addresses the three-wavelength limitation; used in Unity's HDRP.
+- Belcour & Barla, [A Practical Extension to Microfacet Theory for the Modeling of Varying Iridescence](https://belcour.github.io/blog/research/publication/2017/05/01/brdf-thin-film.html), ACM Transactions on Graphics (SIGGRAPH 2017). A more advanced model that addresses the three-wavelength limitation; used in Unity's HDRP.
 - Wikipedia: [Thin-film interference](https://en.wikipedia.org/wiki/Thin-film_interference), [Fresnel equations](https://en.wikipedia.org/wiki/Fresnel_equations), [Snell's law](https://en.wikipedia.org/wiki/Snell%27s_law)
 
-**Image credits:** soap bubble by [KarlGaff](https://commons.wikimedia.org/wiki/File:Lipid_Islands_on_Soap_Bubble.jpg), diesel spill by [John](https://commons.wikimedia.org/wiki/File:Dieselrainbow.jpg) (CC BY-SA 2.5), bismuth crystal by [Dschwen](https://commons.wikimedia.org/wiki/File:Bismuth_crystal_macro.jpg) (CC BY 2.5), all via Wikimedia Commons. Thin-film layer diagram by Bacterius, GameDev.net.
+**Image credits:** soap bubble by [Karl Gaff](https://commons.wikimedia.org/wiki/File:Lipid_Islands_on_Soap_Bubble.jpg) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), diesel spill by [John](https://commons.wikimedia.org/wiki/File:Dieselrainbow.jpg) ([CC BY-SA 2.5](https://creativecommons.org/licenses/by-sa/2.5/)), bismuth crystal by [Dschwen](https://commons.wikimedia.org/wiki/File:Bismuth_crystal_macro.jpg) ([CC BY 2.5](https://creativecommons.org/licenses/by/2.5/)), all via Wikimedia Commons. Thin-film layer diagram by Bacterius, GameDev.net.
+
+<sub><b>AI disclosure:</b> Parts of this README were written with AI assistance (Claude, by Anthropic).</sub>
