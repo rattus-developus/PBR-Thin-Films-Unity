@@ -48,7 +48,7 @@ The shader code is split into three modules. A module is simply a folder in the 
 
 ## Approach
 
-The rest of this README is a crash course explanation of the project and the process used to arrive at the final result. It assumes a basic working knowledge of shaders, BRDFs, trigonometry and vectors, plus some familiarity with complex numbers (Euler's formula, $`e^{i\varphi} = \cos\varphi + i\sin\varphi`$) and geometric series.
+The rest of this README is a crash course explanation of the project and the process used to arrive at the final result. It assumes a basic working knowledge of shaders, BRDFs, trigonometry and vectors, plus some familiarity with complex numbers (Euler's formula, ‘eiφ=cos⁡φ+isin⁡φ‘`e^{i\varphi} = \cos\varphi + i\sin\varphi`‘eiφ=cosφ+isinφ‘) and geometric series.
 
 The organization of this README mimics that of the included modules:
 
@@ -87,7 +87,7 @@ The full implementation is in `Assets/ThinFilmShader/M1-Math/TFI_Math.hlsl`
 
 Every step of this calculation requires knowing what angle the light is travelling at in different parts of the thin-film system, so we will start there. θ₀ is the angle the light arrives at (incident light angle), measured as the angular difference between the surface normal and incident ray. Light bends as it enters a new material, so θₓ gives its angle inside the film (θ₁) and inside the object (θ₂). This is Snell's law, $`n_0 \sin\theta_0 = n_x \sin\theta_x`$, solved for θₓ.
 
-In figure 2, θ₀ is the angle of the red ray of incident light, θ₁ is the angle of the purple rays inside the thin film, and θ₂ is the angle of the blue transmitted T rays on the bottom.
+In Figure 2, θ₀ is the angle of the red ray of incident light, θ₁ is the angle of the purple rays inside the thin film, and θ₂ is the angle of the blue transmitted T rays on the bottom.
 
 ### 2. Reflection and transmission at each boundary (Fresnel equations)
 
@@ -133,13 +133,13 @@ We use the Fresnel equations to create useful variables alpha (**α**) and beta 
 \qquad\qquad
 \Delta_{i|j} = \begin{cases} 0 & \text{if } n_i > n_j \\ \pi & \text{if } n_i < n_j \end{cases}
 ```
-Note - $\delta$ here represents the thin-film thickness/depth in nanometers, and λ represents the wavelength of the incoming light in nanometers. These two units cancel out.
+Note - δ\deltaδ here represents the thin-film thickness/depth in nanometers, and λ represents the wavelength of the incoming light in nanometers. These two units cancel out.
 
 > **Note on Δ:** The shader code does **not** add the Δ term. During development, it turned out that Δ double-counts the phase change: the signed Fresnel reflection coefficients in α already go negative when light reflects off a denser medium, which is the same half-wave flip. The code was edited to leave Δ out. It is kept here because it is part of the original derivation and is useful for understanding where the phase flip comes from.
 
 Now that we know the magnitude of each reflected wave, we must consider phase. Knowing the phase of a light wave after each bounce is essential because it will determine [*how it interferes with other waves*](https://en.wikipedia.org/wiki/Wave_interference) of (approximately) the same color/wavelength. If the reflections of a specific color tend to line up in phase, that color is amplified. If they tend to be out of phase, they cancel out and that color is suppressed. This is the main driving factor behind thin film interference.
 
-φ is the phase shift between consecutive bounces in the thin film: how far out of step each wave is from the one before it. Each round trip adds the same extra distance, $`2\,n_1\,\delta\cos\theta_1`$, and $`\frac{2\pi}{\lambda}`$ converts that distance into a phase. Each part of the distance term has a role:
+φ is the phase shift between consecutive bounces in the thin film: how far out of step each wave is from the one before it. Each round trip adds the same extra distance, $`2\,n_1\,\delta\cos\theta_1`,and, and ,and`\frac{2\pi}{\lambda}`$ converts that distance into a phase. Each part of the distance term has a role:
 
 - **2δ** is the trip down and back up through the film.
 - **n₁** accounts for light moving slower inside the film, which makes that distance count for more.
